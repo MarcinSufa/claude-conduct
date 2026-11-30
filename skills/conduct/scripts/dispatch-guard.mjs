@@ -17,12 +17,12 @@ function isExempt(name, args) {
 }
 
 // ponytail: Scripts on disk and interpreter code read from files or stdin are invisible to this hook; only inline -c/-e/-E/-p/-r code is inspected. Aliases and shell functions are invisible too; unresolved `$` words (positional, arrays, patterns, arithmetic) are allowed unless their path basename is codex/grok. Upgrade path is a codex/grok wrapper first in PATH that checks CONDUCT_RUN_ID.
-function inspect(command, depth = 0) {
+function inspect(command, depth = 0, inherited = new Map()) {
   if (depth > 3) return true;
   let commands;
   try { commands = parseShell(command); }
   catch { return mentionsDispatch(command); }
-  const vars = new Map();
+  const vars = new Map(inherited);
   for (const parsed of commands) {
     const words = parsed.words;
     let i = 0;
@@ -79,17 +79,16 @@ function inspectWords(inputWords, depth, raw = "", vars = new Map(), stdin = [],
     if (packageName) { name = "codex"; args = args.slice(args.indexOf(packageName) + 1); }
   }
   if (name === "npm" && ["exec", "x"].includes(args[0])) {
-    args = args.slice(args[0] === "exec" && args[1] === "--" ? 2 : 1);
-    const delimiter = args.indexOf("--");
-    if (delimiter >= 0) args.splice(delimiter, 1);
-    name = "runner";
+    const readings = npmExecCommand(args.slice(1));
+    return readings.some(({ calls, words: command }) =>
+      calls.some((code) => inspect(expand(code, vars), depth + 1)) || inspectWords(command, depth, raw, vars, stdin, lookupNamesDispatch));
   }
   if (name === "bun" && args[0] === "x") { args = args.slice(1); name = "runner"; }
   if (name === "pueue" && args[0] === "add") { const d = args.indexOf("--"); if (d >= 0) { args = args.slice(d + 1); name = "runner"; } }
   if (name === "runner") return inspectWords(args, depth, raw, vars, stdin, lookupNamesDispatch);
   if (name === "codex" || name === "grok") return !isExempt(name, args);
   if (READERS.has(name) || (name === "jobq" && args[0] !== "add")) return false;
-  if (name === "eval") return inspect(expand(args.join(" "), vars), depth + 1);
+  if (name === "eval") return inspect(expand(args.join(" "), vars), depth + 1, vars);
   if (name === "find") {
     for (let i = 0; i < args.length; i++) {
       if (!["-exec", "-execdir", "-ok", "-okdir"].includes(args[i])) continue;
@@ -99,6 +98,10 @@ function inspectWords(inputWords, depth, raw = "", vars = new Map(), stdin = [],
       i = end;
     }
     return false;
+  }
+  if (name === "cmd") {
+    const run = args.findIndex((arg) => /^\/[ck]$/i.test(arg));
+    return run >= 0 && inspect(expandCmd(args.slice(run + 1).join(" "), vars), depth + 1, vars);
   }
   if (["bash", "sh", "zsh", "dash"].includes(name)) {
     let commandFlag = false;
@@ -121,7 +124,7 @@ function inspectWords(inputWords, depth, raw = "", vars = new Map(), stdin = [],
       operand = arg;
       break;
     }
-    if (commandFlag) return operand === undefined || inspect(expand(operand, vars), depth + 1);
+    if (commandFlag) return operand === undefined || inspect(expand(operand, vars), depth + 1, vars);
     const hasScript = operand !== undefined && operand !== "-" && !readStdin;
     return !hasScript && (stdin.some(mentionsDispatch) || mentionsDispatch(raw));
   }
@@ -138,13 +141,41 @@ function inspectWords(inputWords, depth, raw = "", vars = new Map(), stdin = [],
   for (let i = 1; i < words.length; i++) {
     const laterName = normalized(words[i]);
     if (laterName === "codex" || laterName === "grok") return inspectWords(words.slice(i), depth, raw, vars, [], lookupNamesDispatch);
-    if (/\s/.test(words[i]) && inspect(words[i], depth + 1)) return true;
+    if (/\s/.test(words[i]) && inspect(words[i], depth + 1, vars)) return true;
   }
   return false;
 }
 
+const NPM_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call", "-w", "--workspace", "--registry", "--cache", "--userconfig", "--globalconfig", "--prefix", "--loglevel", "--node-options", "--script-shell", "--before"]);
+
+// An unlisted `--flag word` may be a boolean flag before the command or a flag taking `word` as its value; both readings are returned so neither hides a dispatch.
+function npmExecCommand(args, start = 0, calls = []) {
+  for (let i = start; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") return [{ calls, words: args.slice(i + 1) }];
+    if (!arg.startsWith("-")) {
+      const rest = args.slice(i);
+      const delimiter = rest.indexOf("--");
+      if (delimiter >= 0) rest.splice(delimiter, 1);
+      return [{ calls, words: rest }];
+    }
+    const [flag, inline] = arg.split(/=(.*)/s);
+    if (inline === undefined && !NPM_VALUE_FLAGS.has(flag) && i + 1 < args.length && !args[i + 1].startsWith("-")) {
+      return [...npmExecCommand(args, i + 1, [...calls]), ...npmExecCommand(args, i + 2, [...calls])];
+    }
+    const value = inline ?? (NPM_VALUE_FLAGS.has(flag) ? args[++i] : undefined);
+    if ((flag === "-c" || flag === "--call") && value !== undefined) calls.push(value);
+  }
+  return [{ calls, words: [] }];
+}
+
 function expand(code, vars) {
   return expandWord(code, vars).value;
+}
+
+function expandCmd(text, vars) {
+  const byUpper = new Map([...vars].map(([k, v]) => [k.toUpperCase(), v]));
+  return text.replace(/%([^%\s=]+)%/g, (match, name) => byUpper.get(name.toUpperCase()) ?? match);
 }
 
 function expandWord(word, vars) {
@@ -168,7 +199,7 @@ export function shouldDeny(payload, env = process.env) {
   if (!["Bash", "Monitor"].includes(payload?.tool_name)) return false;
   if (env.CONDUCT_RUN_ID && !payload?.agent_id) return false;
   const raw = String(payload.tool_input?.command ?? "");
-  return inspect(raw);
+  return inspect(raw, 0, new Map(Object.entries(env)));
 }
 
 const DENY = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "dispatch-guard: codex/grok dispatch outside a step-runner run (CONDUCT_RUN_ID unset); start it through step-runner.mjs" } };

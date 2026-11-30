@@ -305,6 +305,8 @@ const invalid = (c) => {
     "timeoutSec 0": c.wf([pre, c.agent({ timeoutSec: 0 }), c.check()]),
     "non-integer timeoutSec": c.wf([pre, c.agent(), c.check("pass", { timeoutSec: 1.5 })]),
     "swapOrder with an unknown model": c.wf([pre, c.agent(), c.check()], { swapOrder: ["fake", "nope"] }),
+    "swapOrder that repeats a model": c.wf([pre, c.agent({ model: "luna" }), c.check()], { swapOrder: ["luna", "luna"] }),
+    "swapOrder that returns to an earlier model": c.wf([pre, c.agent({ model: "luna" }), c.check()], { swapOrder: ["luna", "opus", "luna"] }),
     "S5.2 protect that is not an array": c.wf([pre, c.agent(), c.check("pass", { protect: "tests" })]),
     "S5.2 empty protect": c.wf([pre, c.agent(), c.check("pass", { protect: [] })]),
     "S5.2 protect with a non-string item": c.wf([pre, c.agent(), c.check("pass", { protect: ["tests", 3] })]),

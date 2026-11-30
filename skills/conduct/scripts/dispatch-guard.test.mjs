@@ -252,6 +252,18 @@ test("pueue add, npm exec, npm x and bun x running codex are dispatches", () => 
   for (const c of RUNNER_DENY) assertDeny(bash(c), c);
 });
 
+test("npm exec options before the package do not hide codex", () => {
+  for (const c of ["npm exec --yes -- codex exec x", "npm exec -y codex -- exec x", "npm x --yes codex exec x", "npm exec --package=@openai/codex -- codex exec x", "npm exec -p @openai/codex codex exec x", "npm exec --package @openai/codex -- codex exec x", "npm exec --no -- @openai/codex exec x", "npm exec -c 'codex exec x'", "npm exec --call='codex exec x'", "npm exec --yes --call 'codex exec x'"]) assertDeny(bash(c), c);
+});
+
+test("npm exec options the guard does not know by name do not hide codex", () => {
+  for (const c of ["npm exec --before 2020-01-01 -- codex exec x", "npm exec --before 2020-01-01 codex exec x", "npm exec --foo bar --baz qux -- codex exec x", "npm exec --before 2020-01-01 -c 'codex exec x'"]) assertDeny(bash(c), c);
+});
+
+test("npm exec options before a harmless package stay allowed", () => {
+  for (const c of ["npm exec --yes -- prettier --check .", "npm exec -p typescript tsc", "npm exec -c 'npm test'", "npm exec --yes -- codex --version", "npm exec --before 2020-01-01 -- prettier --check ."]) assertAllow(bash(c), c);
+});
+
 test("pnpm exec codex stays denied", () => {
   assertDeny(bash("pnpm exec codex exec x"), "pnpm exec codex exec x");
 });
@@ -324,4 +336,21 @@ test("a 70k-character line of substitutions is decided well inside the hook time
   const start = Date.now();
   assertDeny(bash(c), "10k backticks then bash -lc");
   assert.ok(Date.now() - start < 5_000, `took ${Date.now() - start} ms`);
+});
+
+test("cmd /c and /k command text is inspected like a shell -c operand", () => {
+  for (const c of ["cmd.exe /c codex exec x", "cmd /c codex exec x", 'cmd /C "codex exec x"', "CMD.EXE /s /q /k grok -p x", "cmd /c echo hi && codex exec x", "xargs codex exec x"]) assertDeny(bash(c), c);
+  for (const c of ["cmd /c echo codex", "cmd /c dir", "cmd /c codex --version", "cmd"]) assertAllow(bash(c), c);
+});
+
+test("xargs runs its argument words as a command", () => {
+  for (const c of ["xargs codex exec x", "xargs -n1 codex exec x", "echo x | xargs grok -p", "xargs -I{} sh -c 'codex exec {}'"]) assertDeny(bash(c), c);
+  for (const c of ["xargs echo hi", "xargs grep -l codex", "xargs codex --version"]) assertAllow(bash(c), c);
+});
+
+test("variables from the hook env are expanded: cmd %VAR% (any case) and shell $VAR", () => {
+  const env = { ...envWithout(), CODEX: "codex", codex_bins: "codex" };
+  for (const c of ["cmd.exe /c %CODEX% exec x", "cmd /c %codex% exec x", "cmd /c %codex_bins% exec x", "cmd /c %CODEX_BINS% exec x", "$CODEX exec x", 'bash -c "$CODEX exec x"']) assertDeny(bash(c, { env }), c);
+  for (const c of ["cmd /c %CODEX% --version", "cmd /c echo %CODEX%", "cmd /c %NOT_SET_ANYWHERE% exec x"]) assertAllow(bash(c, { env }), c);
+  assertAllow(bash("cmd /c %CODEX% exec x", { env: envWith() }), "inside a run");
 });

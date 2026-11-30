@@ -60,6 +60,7 @@ export function validateWorkflow(wf) {
     }
   }
   if (wf.swapOrder !== undefined && (!Array.isArray(wf.swapOrder) || wf.swapOrder.some((n) => typeof n !== "string" || !Object.hasOwn(models, n)))) issue("swapOrder entries must name models");
+  if (wf.swapOrder !== undefined && new Set(wf.swapOrder).size !== wf.swapOrder.length) issue("swapOrder must not name a model twice");
   return { models, swapOrder: wf.swapOrder ?? DEFAULT_SWAP };
 }
 

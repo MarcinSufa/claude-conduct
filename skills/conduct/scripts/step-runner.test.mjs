@@ -1307,7 +1307,7 @@ const n = readdirSync(state).filter((f) => f.startsWith(role + "-")).length + 1;
 const file = path.join(".conduct", "review.md");
 const read = (f) => existsSync(f) ? readFileSync(f, "utf8") : "<none>";
 writeFileSync(path.join(state, role + "-" + n), read(file));
-writeFileSync(path.join(state, "ctx-" + role + "-" + n), JSON.stringify({ prompt: readFileSync(0, "utf8"), prev: read(path.join(".conduct", "review-prev.md")), diff: read(path.join(".conduct", "fix.diff")) }));
+writeFileSync(path.join(state, "ctx-" + role + "-" + n), JSON.stringify({ prompt: readFileSync(0, "utf8"), prev: read(path.join(".conduct", "review-prev.md")), diff: read(path.join(".conduct", "fix.diff")), notes: read(path.join(".conduct", "fix-notes.md")) }));
 mkdirSync(".conduct", { recursive: true });
 const findings = "1. src/a.js:3 drops the last item\\n";
 if (role === "review") {
@@ -1316,11 +1316,12 @@ if (role === "review") {
   else process.exitCode = 1;
 } else {
   appendFileSync("fixed.txt", "fix " + n + "\\n");
+  writeFileSync(path.join(".conduct", "fix-notes.md"), "1. rejected " + n + ": already denied, see test x\\n");
   if (mode === "forge") writeFileSync(file, "NO FINDINGS\\n");
 }
 `;
 
-function reviewFix(t, reviewMode, fixMode = "fix", stale, gitignore) {
+function reviewFix(t, reviewMode, fixMode = "fix", stale, gitignore, leftovers = {}) {
   const c = setup(t);
   const stub = path.join(c.root, "bin", "rf.mjs");
   writeFileSync(stub, RF_JS);
@@ -1332,6 +1333,7 @@ function reviewFix(t, reviewMode, fixMode = "fix", stale, gitignore) {
   mkdirSync(path.join(work, ".conduct"));
   writeFileSync(path.join(work, ".conduct", "keep.txt"), "not ours");
   if (stale) writeFileSync(path.join(work, ".conduct", "review.md"), stale);
+  for (const [name, text] of Object.entries(leftovers)) writeFileSync(path.join(work, ".conduct", name), text);
   const wf = JSON.parse(readFileSync(REVIEW_FIX, "utf8"));
   for (const s of wf.steps) if (s.promptFile) s.promptFile = path.resolve(path.dirname(REVIEW_FIX), s.promptFile);
   const stubModel = (role, mode) => ({ argv: [node, stub, role, mode, c.state], stdin: "prompt" });
@@ -1410,4 +1412,19 @@ test("RF9: a repo that ignores .conduct gets the same fix-only re-review", (t) =
   const again = ctx("review")[1];
   assert.match(again.diff, /fixed\.txt/);
   assert.doesNotMatch(again.diff, /\.conduct|package\.json/);
+});
+
+test("RF10: the re-review gets the fixer's notes, so a finding rejected with evidence can be closed", (t) => {
+  const { r, ctx } = reviewFix(t, "once");
+  assert.equal(r.status, 3, `${r.stdout}${r.stderr}`);
+  const [first, again] = ctx("review");
+  assert.equal(first.notes, "<none>");
+  assert.match(ctx("fix")[0].prompt, /fix-notes\.md/);
+  assert.match(again.prompt, /fix-notes\.md/);
+  assert.match(again.notes, /rejected 1: already denied/);
+});
+
+test("RF11: fixer notes left by an earlier run are deleted at start", (t) => {
+  const { ctx } = reviewFix(t, "once", "fix", undefined, undefined, { "fix-notes.md": "stale notes" });
+  assert.equal(ctx("review")[0].notes, "<none>");
 });

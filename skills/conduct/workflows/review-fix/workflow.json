@@ -6,7 +6,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs = require('fs'), path = require('path'), cp = require('child_process'); const tree = () => { const env = { ...process.env, GIT_INDEX_FILE: path.resolve('.conduct/snapshot.index') }; fs.rmSync(env.GIT_INDEX_FILE, { force: true }); cp.execFileSync('git', ['add', '-A'], { env }); cp.execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.conduct'], { env }); return cp.execFileSync('git', ['write-tree'], { env, encoding: 'utf8' }).trim(); }; for (const f of ['review.md', 'review-prev.md', 'fix.diff']) fs.rmSync('.conduct/' + f, { force: true }); fs.mkdirSync('.conduct', { recursive: true }); fs.writeFileSync('.conduct/base', tree());"
+        "const fs = require('fs'), path = require('path'), cp = require('child_process'); const tree = () => { const env = { ...process.env, GIT_INDEX_FILE: path.resolve('.conduct/snapshot.index') }; fs.rmSync(env.GIT_INDEX_FILE, { force: true }); cp.execFileSync('git', ['add', '-A'], { env }); cp.execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.conduct'], { env }); return cp.execFileSync('git', ['write-tree'], { env, encoding: 'utf8' }).trim(); }; for (const f of ['review.md', 'review-prev.md', 'fix.diff', 'fix-notes.md']) fs.rmSync('.conduct/' + f, { force: true }); fs.mkdirSync('.conduct', { recursive: true }); fs.writeFileSync('.conduct/base', tree());"
       ],
       "timeoutSec": 30
     },

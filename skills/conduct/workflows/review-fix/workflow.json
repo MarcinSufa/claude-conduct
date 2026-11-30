@@ -1,6 +1,16 @@
 {
   "steps": [
     {
+      "id": "clear-start",
+      "type": "check",
+      "argv": [
+        "node",
+        "-e",
+        "const fs = require('fs'), path = require('path'), cp = require('child_process'); const tree = () => { const env = { ...process.env, GIT_INDEX_FILE: path.resolve('.conduct/snapshot.index') }; fs.rmSync(env.GIT_INDEX_FILE, { force: true }); cp.execFileSync('git', ['add', '-A'], { env }); cp.execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.conduct'], { env }); return cp.execFileSync('git', ['write-tree'], { env, encoding: 'utf8' }).trim(); }; for (const f of ['review.md', 'review-prev.md', 'fix.diff']) fs.rmSync('.conduct/' + f, { force: true }); fs.mkdirSync('.conduct', { recursive: true }); fs.writeFileSync('.conduct/base', tree());"
+      ],
+      "timeoutSec": 30
+    },
+    {
       "id": "review",
       "type": "agent",
       "model": "luna",
@@ -14,7 +24,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs = require('fs'), f = '.conduct/review-' + process.env.CONDUCT_RUN_ID + '.md'; if (!fs.existsSync(f)) { console.log('missing ' + f); process.exit(2); } console.log(fs.readFileSync(f, 'utf8'));"
+        "const fs = require('fs'), f = '.conduct/review.md'; if (!fs.existsSync(f)) { console.log('missing ' + f); process.exit(2); } console.log(fs.readFileSync(f, 'utf8'));"
       ],
       "timeoutSec": 30
     },
@@ -45,7 +55,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs = require('fs'), f = '.conduct/review-' + process.env.CONDUCT_RUN_ID + '.md'; fs.rmSync(f, { force: true });"
+        "const fs = require('fs'), path = require('path'), cp = require('child_process'); const tree = () => { const env = { ...process.env, GIT_INDEX_FILE: path.resolve('.conduct/snapshot.index') }; fs.rmSync(env.GIT_INDEX_FILE, { force: true }); cp.execFileSync('git', ['add', '-A'], { env }); cp.execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.conduct'], { env }); return cp.execFileSync('git', ['write-tree'], { env, encoding: 'utf8' }).trim(); }; const f = '.conduct/review.md', prev = '.conduct/review-prev.md'; fs.rmSync(prev, { force: true }); if (fs.existsSync(f)) fs.renameSync(f, prev); const base = fs.readFileSync('.conduct/base', 'utf8').trim(); fs.writeFileSync('.conduct/fix.diff', cp.execFileSync('git', ['diff', base, tree()], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));"
       ],
       "timeoutSec": 30
     },
@@ -54,7 +64,7 @@
       "type": "agent",
       "model": "luna",
       "effort": "high",
-      "promptFile": "review.md",
+      "promptFile": "rereview.md",
       "timeoutSec": 1800
     },
     {
@@ -63,7 +73,7 @@
       "argv": [
         "node",
         "-e",
-        "const fs = require('fs'), f = '.conduct/review-' + process.env.CONDUCT_RUN_ID + '.md'; if (!fs.existsSync(f)) { console.log('missing ' + f); process.exit(2); } const t = fs.readFileSync(f, 'utf8'); if (t.trim() === 'NO FINDINGS') process.exit(0); console.log(t); process.exit(1);"
+        "const fs = require('fs'), f = '.conduct/review.md'; if (!fs.existsSync(f)) { console.log('missing ' + f); process.exit(2); } const t = fs.readFileSync(f, 'utf8'); if (t.trim() === 'NO FINDINGS') process.exit(0); console.log(t); process.exit(1);"
       ],
       "timeoutSec": 30,
       "onFail": {

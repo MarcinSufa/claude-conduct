@@ -1304,8 +1304,10 @@ const RF_JS = `import { appendFileSync, existsSync, mkdirSync, readdirSync, read
 import path from "node:path";
 const [role, mode, state] = process.argv.slice(2);
 const n = readdirSync(state).filter((f) => f.startsWith(role + "-")).length + 1;
-const file = path.join(".conduct", "review-" + process.env.CONDUCT_RUN_ID + ".md");
-writeFileSync(path.join(state, role + "-" + n), existsSync(file) ? readFileSync(file, "utf8") : "<none>");
+const file = path.join(".conduct", "review.md");
+const read = (f) => existsSync(f) ? readFileSync(f, "utf8") : "<none>";
+writeFileSync(path.join(state, role + "-" + n), read(file));
+writeFileSync(path.join(state, "ctx-" + role + "-" + n), JSON.stringify({ prompt: readFileSync(0, "utf8"), prev: read(path.join(".conduct", "review-prev.md")), diff: read(path.join(".conduct", "fix.diff")) }));
 mkdirSync(".conduct", { recursive: true });
 const findings = "1. src/a.js:3 drops the last item\\n";
 if (role === "review") {
@@ -1318,13 +1320,18 @@ if (role === "review") {
 }
 `;
 
-function reviewFix(t, reviewMode, fixMode = "fix") {
+function reviewFix(t, reviewMode, fixMode = "fix", stale, gitignore) {
   const c = setup(t);
   const stub = path.join(c.root, "bin", "rf.mjs");
   writeFileSync(stub, RF_JS);
   const work = path.join(c.root, "work");
   mkdirSync(work);
+  spawnSync("git", ["init", "-q", work]);
+  if (gitignore) writeFileSync(path.join(work, ".gitignore"), gitignore);
   writeFileSync(path.join(work, "package.json"), JSON.stringify({ scripts: { test: "node -e \"\"" } }));
+  mkdirSync(path.join(work, ".conduct"));
+  writeFileSync(path.join(work, ".conduct", "keep.txt"), "not ours");
+  if (stale) writeFileSync(path.join(work, ".conduct", "review.md"), stale);
   const wf = JSON.parse(readFileSync(REVIEW_FIX, "utf8"));
   for (const s of wf.steps) if (s.promptFile) s.promptFile = path.resolve(path.dirname(REVIEW_FIX), s.promptFile);
   const stubModel = (role, mode) => ({ argv: [node, stub, role, mode, c.state], stdin: "prompt" });
@@ -1332,7 +1339,9 @@ function reviewFix(t, reviewMode, fixMode = "fix") {
   const r = c.run(wf, ["--cwd", work]);
   const seen = (role) => readdirSync(c.state).filter((f) => f.startsWith(role + "-")).sort()
     .map((f) => readFileSync(path.join(c.state, f), "utf8"));
-  return { c, r, seen };
+  const ctx = (role) => readdirSync(c.state).filter((f) => f.startsWith("ctx-" + role + "-")).sort()
+    .map((f) => JSON.parse(readFileSync(path.join(c.state, f), "utf8")));
+  return { c, r, seen, ctx, work };
 }
 
 test("RF1: findings, then a clean re-review, stop at the approval gate after one fix that saw the findings", (t) => {
@@ -1362,4 +1371,43 @@ test("RF4: a reviewer that writes no review file fails the run before any fix", 
   assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
   assert.equal(r.result?.failedStep, "review-written");
   assert.equal(seen("fix").length, 0);
+});
+
+test("RF5: a review file left by an earlier run is not taken as this run's review", (t) => {
+  const { r, seen } = reviewFix(t, "none", "fix", "NO FINDINGS");
+  assert.equal(r.status, 1, `${r.stdout}${r.stderr}`);
+  assert.equal(r.result?.failedStep, "review-written");
+  assert.equal(seen("fix").length, 0);
+});
+
+test("RF6: the shipped prompts do not depend on environment variables the agent sandbox may drop", () => {
+  for (const name of ["review.md", "rereview.md", "fix.md"]) assert.doesNotMatch(readFileSync(path.join(path.dirname(REVIEW_FIX), name), "utf8"), /CONDUCT_RUN_ID/);
+  assert.doesNotMatch(readFileSync(REVIEW_FIX, "utf8"), /CONDUCT_RUN_ID/);
+});
+
+test("RF7: the re-review gets the previous findings and only the fixer's changes, not the whole change again", (t) => {
+  const { r, ctx } = reviewFix(t, "once");
+  assert.equal(r.status, 3, `${r.stdout}${r.stderr}`);
+  const [first, again] = ctx("review");
+  assert.doesNotMatch(first.prompt, /review-prev.md/);
+  assert.match(again.prompt, /review-prev.md/);
+  assert.match(again.prompt, /fix.diff/);
+  assert.match(again.prev, /drops the last item/);
+  assert.match(again.diff, /fixed.txt/);
+  assert.doesNotMatch(again.diff, /package.json/);
+  assert.doesNotMatch(again.diff, /.conduct/);
+});
+
+test("RF8: the workflow leaves files in .conduct that it did not write", (t) => {
+  const { r, work } = reviewFix(t, "once");
+  assert.equal(r.status, 3, `${r.stdout}${r.stderr}`);
+  assert.equal(readFileSync(path.join(work, ".conduct", "keep.txt"), "utf8"), "not ours");
+});
+
+test("RF9: a repo that ignores .conduct gets the same fix-only re-review", (t) => {
+  const { r, ctx } = reviewFix(t, "once", "fix", undefined, ".conduct/\n");
+  assert.equal(r.status, 3, `${r.stdout}${r.stderr}`);
+  const again = ctx("review")[1];
+  assert.match(again.diff, /fixed\.txt/);
+  assert.doesNotMatch(again.diff, /\.conduct|package\.json/);
 });

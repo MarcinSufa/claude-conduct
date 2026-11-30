@@ -1,4 +1,4 @@
-Fix the defects listed in `.conduct/review-<run id>.md`, where `<run id>` is the value of the `CONDUCT_RUN_ID` environment variable. If that file contains only `NO FINDINGS`, change nothing and exit.
+Fix the defects listed in `.conduct/review.md`. If that file contains only `NO FINDINGS`, change nothing and exit.
 
 For each finding:
 

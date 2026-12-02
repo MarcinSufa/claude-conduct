@@ -354,3 +354,23 @@ test("variables from the hook env are expanded: cmd %VAR% (any case) and shell $
   for (const c of ["cmd /c %CODEX% --version", "cmd /c echo %CODEX%", "cmd /c %NOT_SET_ANYWHERE% exec x"]) assertAllow(bash(c, { env }), c);
   assertAllow(bash("cmd /c %CODEX% exec x", { env: envWith() }), "inside a run");
 });
+
+test("a first word that names an Object prototype member does not crash the hook open", () => {
+  for (const c of ["toString -x; codex exec x", "constructor; codex exec x", "hasOwnProperty x && grok -p x", "valueOf -c 'codex exec x'; codex exec y"]) assertDeny(bash(c), c);
+  for (const c of ["toString -x", "constructor", "__proto__ x"]) assertAllow(bash(c), c);
+});
+
+test("powershell and pwsh command text is inspected, including -EncodedCommand", () => {
+  const encoded = (s) => Buffer.from(s, "utf16le").toString("base64");
+  for (const c of [
+    'powershell -Command "codex exec x"', "pwsh -c 'codex exec x'", "powershell.exe -NoProfile -Command grok -p x",
+    'pwsh -nop -com "& codex exec x"', 'powershell "codex exec x"', 'powershell /c "codex exec x"',
+    `powershell -EncodedCommand ${encoded("codex exec x")}`, `pwsh -enc ${encoded("grok -p x")}`, `pwsh.exe -e ${encoded("codex exec x")}`,
+  ]) assertDeny(bash(c), c);
+  for (const c of ['powershell -Command "Get-ChildItem"', `pwsh -enc ${encoded("Get-Date")}`, "pwsh -c 'echo hi'", "pwsh"]) assertAllow(bash(c), c);
+});
+
+test("cmd //c (Git Bash spelling of /c) is inspected", () => {
+  for (const c of ["cmd //c codex exec x", "cmd.exe //C grok -p x"]) assertDeny(bash(c), c);
+  assertAllow(bash("cmd //c dir"), "cmd //c dir");
+});

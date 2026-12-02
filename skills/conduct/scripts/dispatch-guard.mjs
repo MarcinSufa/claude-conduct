@@ -100,9 +100,10 @@ function inspectWords(inputWords, depth, raw = "", vars = new Map(), stdin = [],
     return false;
   }
   if (name === "cmd") {
-    const run = args.findIndex((arg) => /^\/[ck]$/i.test(arg));
+    const run = args.findIndex((arg) => /^\/\/?[ck]$/i.test(arg));
     return run >= 0 && inspect(expandCmd(args.slice(run + 1).join(" "), vars), depth + 1, vars);
   }
+  if (name === "powershell" || name === "pwsh") return powershellDispatches(args);
   if (["bash", "sh", "zsh", "dash"].includes(name)) {
     let commandFlag = false;
     let readStdin = false;
@@ -128,7 +129,7 @@ function inspectWords(inputWords, depth, raw = "", vars = new Map(), stdin = [],
     const hasScript = operand !== undefined && operand !== "-" && !readStdin;
     return !hasScript && (stdin.some(mentionsDispatch) || mentionsDispatch(raw));
   }
-  const inlineFlags = { node: ["-e", "--eval", "-p", "--print"], nodejs: ["-e", "--eval", "-p", "--print"], bun: ["-e", "--eval", "-p", "--print"], perl: ["-e", "-E"], ruby: ["-e"], php: ["-r"] };
+  const inlineFlags = { __proto__: null, node: ["-e", "--eval", "-p", "--print"], nodejs: ["-e", "--eval", "-p", "--print"], bun: ["-e", "--eval", "-p", "--print"], perl: ["-e", "-E"], ruby: ["-e"], php: ["-r"] };
   const flags = inlineFlags[name] ?? (/^python[\d.]*$/.test(name) ? ["-c"] : null);
   if (flags) for (let i = 0; i < args.length; i++) {
     if (flags.includes(args[i]) || (args[i].startsWith("-") && !args[i].startsWith("--") && args[i].length > 2 && flags.some((f) => f.length === 2 && args[i].endsWith(f[1])))) { if (mentionsDispatch(args[i + 1] ?? "")) return true; i++; }
@@ -173,6 +174,16 @@ function expand(code, vars) {
   return expandWord(code, vars).value;
 }
 
+// PowerShell syntax is not parsed: any mention in its arguments or in a decoded -EncodedCommand denies.
+function powershellDispatches(args) {
+  for (let i = 0; i < args.length - 1; i++) {
+    const flag = args[i].slice(1).toLowerCase();
+    if (!/^[-/]e/i.test(args[i]) || (flag !== "ec" && !"encodedcommand".startsWith(flag))) continue;
+    if (mentionsDispatch(Buffer.from(args[i + 1], "base64").toString("utf16le"))) return true;
+  }
+  return mentionsDispatch(args.join(" "));
+}
+
 function expandCmd(text, vars) {
   const byUpper = new Map([...vars].map(([k, v]) => [k.toUpperCase(), v]));
   return text.replace(/%([^%\s=]+)%/g, (match, name) => byUpper.get(name.toUpperCase()) ?? match);
@@ -211,5 +222,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(`dispatch-guard: unreadable hook input (${err.message}); blocking to stay safe\n`);
     process.exit(2);
   }
-  if (shouldDeny(payload)) process.stdout.write(JSON.stringify(DENY) + "\n");
+  let deny;
+  try { deny = shouldDeny(payload); }
+  catch (err) {
+    process.stderr.write(`dispatch-guard: internal error (${err.message}); blocking to stay safe\n`);
+    process.exit(2);
+  }
+  if (deny) process.stdout.write(JSON.stringify(DENY) + "\n");
 }

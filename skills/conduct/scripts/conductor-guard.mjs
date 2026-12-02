@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { homeRoot } from "./lib/events-store.mjs";
 
 export const DEFAULT_MODE = "shadow";
-const MODES = { shadow: "shadow", enforce: "enforce", on: "enforce", off: "off" };
+const MODES = { __proto__: null, shadow: "shadow", enforce: "enforce", on: "enforce", off: "off" };
 // Unknown values fall back to the default rather than guessing.
 export const guardMode = (env = process.env) => MODES[String(env.CONDUCT_GUARD ?? "").trim().toLowerCase()] ?? DEFAULT_MODE;
 export const shadowLogPath = () => path.join(homeRoot(), "conductor-guard-shadow.ndjson");
@@ -162,12 +162,12 @@ export function parseShell(src) {
 
 const KEYWORDS = new Set(["!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "for", "in", "time", "case", "esac"]);
 // wrapper -> options that consume the next word
-const WRAPPERS = {
+const WRAPPERS = { __proto__: null,
   sudo: ["-u", "-g", "-C", "-D", "-h", "-p", "-U"], env: ["-u", "-C", "-S"], command: [], builtin: [], exec: ["-a"], nohup: [],
   nice: ["-n"], ionice: ["-c", "-n"], stdbuf: ["-i", "-o", "-e"], timeout: ["-s", "-k"], xargs: ["-I", "-i", "-n", "-L", "-P", "-d", "-a", "-E", "-s"],
   npx: ["-p", "--package"], bunx: [], pnpx: [], uvx: ["--from", "--with"], flock: ["-w", "-E"], setsid: [], chronic: [], unbuffer: [],
 };
-const INTERPRETERS = {
+const INTERPRETERS = { __proto__: null,
   python: { inline: ["-c"], value: ["-m", "-W", "-X"], module: "-m" },
   node: { inline: ["-e", "--eval", "-p", "--print"], value: ["-r", "--require", "--import", "--loader", "--input-type", "--env-file", "-C", "--conditions"] },
   bun: { inline: ["-e", "--eval", "-p", "--print"], value: [] },
@@ -188,7 +188,7 @@ const WRITE_CODE = [
   /\bopen\s*\([^)]*?,\s*(?:mode\s*=\s*)?['"][rbt]*[wax+]/, /\.open\(\s*['"][rbt]*[wax+]/,
   /\bopen\s*(?:\(|my\b|\$|\w)[^;]*['"]\s*\+?>/, /\bsystem\s*\(|\bexec(?:Sync|FileSync)?\s*\(|\bspawn(?:Sync)?\s*\(|subprocess\b|os\.system/,
 ];
-const FORMATTERS = {
+const FORMATTERS = { __proto__: null,
   prettier: (a) => a.some((x) => x === "--write" || x === "-w"), eslint: (a) => a.some((x) => x.startsWith("--fix")),
   biome: (a) => a.some((x) => /^--(write|apply|fix)/.test(x)), ruff: (a) => a[0] === "format" || a.some((x) => x.startsWith("--fix")) && !a.includes("--no-fix"),
   black: (a) => !a.some((x) => x === "--check" || x === "--diff"), gofmt: (a) => a.includes("-w"), goimports: (a) => a.includes("-w"),
@@ -366,7 +366,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(`conductor-guard: unreadable hook input (${err.message}); blocking to stay safe\n`);
     process.exit(2);
   }
-  const result = decide(p);
+  let result;
+  try { result = decide(p); }
+  catch (err) {
+    const enforce = guardMode() === "enforce";
+    process.stderr.write(`conductor-guard: internal error (${err.message})${enforce ? "; blocking to stay safe" : ""}\n`);
+    process.exit(enforce ? 2 : 0);
+  }
   if (result.deny && guardMode() === "shadow") {
     try {
       mkdirSync(homeRoot(), { recursive: true });

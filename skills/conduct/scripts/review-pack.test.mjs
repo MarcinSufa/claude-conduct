@@ -154,3 +154,34 @@ test("runReview retries once with the needed fragments and logs both legs", () =
   assert.ok(existsSync(out.reviewFile));
   assert.ok(readdirSync(pack.dir).includes("review.md"));
 });
+
+test("a slice name that leaves .conduct is refused before anything is deleted", () => {
+  const { repo, base } = fixtureRepo();
+  mkdirSync(join(repo, "keep"));
+  writeFileSync(join(repo, "keep/x-review"), "");
+  for (const slice of ["../keep/x", "a/b", "..", ""]) {
+    assert.throws(() => build(repo, base, { slice }), /slice/, JSON.stringify(slice));
+  }
+  assert.ok(existsSync(join(repo, "keep/x-review")));
+});
+
+test("a delta run without --prev-sha256 is refused, not stamped as a full review", () => {
+  const { repo, base } = fixtureRepo();
+  const pack = build(repo, base);
+  let called = false;
+  const fake = () => { called = true; return { result: "Verdict: no P0, no P1\n" }; };
+  assert.throws(() => runReview({ packDir: pack.dir, worktree: repo, slice: "s1", kind: "delta", model: "m", exec: fake }), /prev-sha256/);
+  assert.equal(called, false);
+});
+
+test("untracked binary files are named, not inlined, and long untracked files are cut", () => {
+  const { repo, base } = fixtureRepo();
+  writeFileSync(join(repo, "src/blob.bin"), Buffer.from([0x50, 0x4b, 0x00, 0x01, 0xff]));
+  writeFileSync(join(repo, "src/long.ts"), Array.from({ length: 1000 }, (_, i) => `export const v${i} = ${i};`).join("\n"));
+  const prompt = readFileSync(join(build(repo, base).dir, "prompt.md"), "utf8");
+  assert.match(prompt, /## File src\/blob\.bin \(binary, 5 bytes, not shown\)/);
+  assert.doesNotMatch(prompt, /PK\u0000/);
+  assert.match(prompt, /## File src\/long\.ts \(first 300 of 1000 lines\)/);
+  assert.match(prompt, /export const v299 = 299;/);
+  assert.doesNotMatch(prompt, /export const v300 = 300;/);
+});

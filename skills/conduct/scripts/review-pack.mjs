@@ -58,10 +58,16 @@ const git = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", ma
 const head = (text, n) => text.split("\n").slice(0, n).join("\n");
 const tail = (text, n) => text.split("\n").slice(-n).join("\n");
 const fence = (body) => "````\n" + body.replace(/\n?$/, "\n") + "````\n";
-export const packDirFor = (worktree, slice) => join(worktree, ".conduct", `${slice}-review`);
+const sliceName = (slice) => {
+  if (typeof slice !== "string" || !/^[A-Za-z0-9._-]+$/.test(slice) || /^\.+$/.test(slice)) {
+    throw new Error(`slice ${JSON.stringify(slice)} may use only letters, digits, dot, underscore and hyphen`);
+  }
+  return slice;
+};
+export const packDirFor = (worktree, slice) => join(worktree, ".conduct", `${sliceName(slice)}-review`);
 
 function stampFrom(worktree, slice) {
-  const file = join(worktree, ".conduct", `${slice}-diff.patch`);
+  const file = join(worktree, ".conduct", `${sliceName(slice)}-diff.patch`);
   if (!existsSync(file)) return [];
   return readFileSync(file, "utf8").split("\n").slice(0, 5).filter((l) => /^(slice-state|diff-base|diff-sha256): /.test(l));
 }
@@ -76,6 +82,7 @@ function diffBase(worktree, { kind, base, deltaFrom }) {
 
 export function buildPack({ worktree, slice, kind = "full", base, deltaFrom, brief = [], gate, summary = [], ask }) {
   const root = resolve(worktree);
+  const dir = packDirFor(root, slice);
   const from = diffBase(root, { kind, base, deltaFrom });
   const patch = git(root, ["diff", "-U30", "--no-renames", from, "--", ".", EXCLUDE_CONDUCT]);
   const tracked = git(root, ["diff", "--name-only", "--no-renames", "--diff-filter=d", from, "--", ".", EXCLUDE_CONDUCT]).split("\n").filter(Boolean);
@@ -84,9 +91,14 @@ export function buildPack({ worktree, slice, kind = "full", base, deltaFrom, bri
 
   const parts = [];
   for (const file of [...tracked.filter((f) => !added.has(f)), ...untracked]) {
-    const text = readFileSync(join(root, file), "utf8");
-    if (text.split("\n").length <= FULL_FILE_MAX_LINES || untracked.includes(file)) {
-      parts.push(`## File ${file} (full)\n\n${fence(text)}`);
+    const bytes = readFileSync(join(root, file));
+    const lines = bytes.toString("utf8").split("\n");
+    if (bytes.includes(0)) {
+      parts.push(`## File ${file} (binary, ${bytes.length} bytes, not shown)\n`);
+    } else if (lines.length <= FULL_FILE_MAX_LINES) {
+      parts.push(`## File ${file} (full)\n\n${fence(lines.join("\n"))}`);
+    } else if (untracked.includes(file)) {
+      parts.push(`## File ${file} (first ${FULL_FILE_MAX_LINES} of ${lines.length} lines)\n\n${fence(lines.slice(0, FULL_FILE_MAX_LINES).join("\n"))}`);
     } else {
       // ponytail: git's funcname regex finds function bounds for C-like code only; a language it
       // misreads widens the hunk to the enclosing top-level block. Upgrade: a .gitattributes diff driver per repo.
@@ -102,11 +114,10 @@ export function buildPack({ worktree, slice, kind = "full", base, deltaFrom, bri
     ...brief.map((f) => `## Brief\n\n${readFileSync(f, "utf8")}\n`),
     ...summary.map((f) => `## Worker summary (first ${SUMMARY_MAX_LINES} lines)\n\n${head(readFileSync(f, "utf8"), SUMMARY_MAX_LINES)}\n`),
     gate ? `## Gate and test output (last ${GATE_MAX_LINES} lines)\n\n${fence(tail(readFileSync(gate, "utf8"), GATE_MAX_LINES))}` : "",
-    `## Patch (git diff -U30${untracked.length ? `; untracked files shown whole below: ${untracked.join(", ")}` : ""})\n\n${fence(patch)}`,
+    `## Patch (git diff -U30${untracked.length ? `; untracked files shown below: ${untracked.join(", ")}` : ""})\n\n${fence(patch)}`,
     ...parts,
   ].filter(Boolean);
 
-  const dir = packDirFor(root, slice);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "pack.md"), sections.join("\n"));
@@ -184,7 +195,8 @@ const sessionStoreFor = (cwd) => join(homedir(), ".claude", "projects", cwd.repl
 
 export function runReview({ packDir, worktree, slice, kind = "full", model = "claude-opus-5-5", effort, prevSha256, exec = execClaude }) {
   const ledger = join(resolve(worktree), ".conduct", "review-ledger.ndjson");
-  const scope = kind === "delta" && prevSha256 ? `delta-from: ${prevSha256}` : "review-scope: full";
+  if (kind === "delta" && !prevSha256) throw new Error("--kind delta needs --prev-sha256 <h>, or the review would be stamped as full");
+  const scope = kind === "delta" ? `delta-from: ${prevSha256}` : "review-scope: full";
   const cwd = mkdtempSync(join(tmpdir(), "conduct-review-"));
   const sessionId = randomUUID();
   const reviewFile = join(packDir, "review.md");

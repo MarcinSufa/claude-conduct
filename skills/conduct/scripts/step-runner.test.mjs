@@ -1320,6 +1320,7 @@ if (role === "review") {
   appendFileSync("fixed.txt", "fix " + n + "\\n");
   writeFileSync(path.join(".conduct", "fix-notes.md"), "1. rejected " + n + ": already denied, see test x\\n");
   if (mode === "forge") writeFileSync(file, "NO FINDINGS\\n");
+  if (mode === "trim") writeFileSync(file, "1. nothing left to check\\n");
 }
 `;
 
@@ -1429,4 +1430,35 @@ test("RF10: the re-review gets the fixer's notes, so a finding rejected with evi
 test("RF11: fixer notes left by an earlier run are deleted at start", (t) => {
   const { ctx } = reviewFix(t, "once", "fix", undefined, undefined, { "fix-notes.md": "stale notes" });
   assert.equal(ctx("review")[0].notes, "<none>");
+});
+
+test("a fresh run refuses a run id whose log already holds events, so a nested runner cannot wipe its parent's log", (t) => {
+  const c = setup(t);
+  const env = { CONDUCT_RUN_ID: "rid-parent" };
+  const first = c.run(c.wf([c.agent(), c.check("pass")]), [], { env, log: false });
+  assert.equal(first.status, 0, first.stderr);
+  const logFile = path.join(c.home, "runs", "rid-parent", "run.ndjson");
+  const before = readFileSync(logFile, "utf8");
+  const nested = c.run(c.wf([c.agent(), c.check("pass")]), [], { env, log: false });
+  assert.equal(nested.status, 2, `${nested.stdout}${nested.stderr}`);
+  assert.match(nested.stderr + nested.stdout, /rid-parent/);
+  assert.equal(readFileSync(logFile, "utf8"), before, "the earlier run log is untouched");
+  const flag = c.run(c.wf([c.agent(), c.check("pass")]), ["--run-id", "rid-parent"], { log: false });
+  assert.equal(flag.status, 2, "an explicit --run-id reuse is refused too");
+});
+
+test("a workflow's own grok model keeps its argv; only the built-in grok entry is resolved to grok.exe on Windows", (t) => {
+  const c = setup(t);
+  const r = c.run(c.wf([c.agent({ model: "grok" }), c.check("pass")], { models: { grok: c.model("ok", "grok") } }));
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  const attempt = r.log.find((e) => e.event === "attempt" && e.type === "agent");
+  assert.equal(attempt.argv[0], node);
+});
+
+test("RF12: a fixer that rewrites the review file does not change the findings the re-review checks", (t) => {
+  const { r, ctx } = reviewFix(t, "once", "trim");
+  assert.equal(r.status, 3, `${r.stdout}${r.stderr}`);
+  const prev = ctx("review")[1].prev;
+  assert.match(prev, /drops the last item/);
+  assert.doesNotMatch(prev, /nothing left to check/);
 });

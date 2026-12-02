@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DEFAULT_MODE, analyzeBash, decide, guardMode, hookOutput, parseShell, writable } from "./conductor-guard.mjs";
+import { DEFAULT_MODE, analyzeBash, decide, guardMode, hookOutput, parseShell, stripPrefixes, writable } from "./conductor-guard.mjs";
 
 const cli = new URL("./conductor-guard.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]):/, "$1:");
 const settingsPath = new URL("../settings/conductor-settings.json", import.meta.url).pathname.replace(/^\/([A-Za-z]):/, "$1:");
@@ -186,4 +186,8 @@ test("settings file wires the guard for every write-capable tool and has no perm
   assert.match(entry.hooks[0].command, /conductor-guard\.mjs/);
   // permissions.deny would also bind subagents (the Claude workers); see docs/conductor-guard.md.
   assert.equal(s.permissions, undefined);
+});
+
+test("stripPrefixes treats Object prototype names as ordinary command words", () => {
+  for (const w of [["toString", "-x"], ["constructor"], ["hasOwnProperty", "x"], ["__proto__"]]) assert.deepEqual(stripPrefixes(w), w);
 });

@@ -1,0 +1,97 @@
+{
+  "steps": [
+    {
+      "id": "clear-start",
+      "type": "check",
+      "argv": [
+        "node",
+        "-e",
+        "const fs = require('fs'), path = require('path'), cp = require('child_process'); const tree = () => { const env = { ...process.env, GIT_INDEX_FILE: path.resolve('.conduct/snapshot.index') }; fs.rmSync(env.GIT_INDEX_FILE, { force: true }); cp.execFileSync('git', ['add', '-A'], { env }); cp.execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.conduct'], { env }); return cp.execFileSync('git', ['write-tree'], { env, encoding: 'utf8' }).trim(); }; for (const f of ['review.md', 'review-prev.md', 'fix.diff', 'fix-notes.md']) fs.rmSync('.conduct/' + f, { force: true }); const snap = cp.execFileSync('git', ['rev-parse', '--git-path', 'conduct-review.md'], { encoding: 'utf8' }).trim(); fs.rmSync(snap, { force: true }); fs.mkdirSync('.conduct', { recursive: true }); fs.writeFileSync('.conduct/base', tree());"
+      ],
+      "timeoutSec": 30
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "model": "luna",
+      "effort": "high",
+      "promptFile": "review.md",
+      "timeoutSec": 1800
+    },
+    {
+      "id": "review-written",
+      "type": "check",
+      "argv": [
+        "node",
+        "-e",
+        "const fs = require('fs'), cp = require('child_process'), f = '.conduct/review.md'; const snap = cp.execFileSync('git', ['rev-parse', '--git-path', 'conduct-review.md'], { encoding: 'utf8' }).trim(); if (!fs.existsSync(f)) { console.log('missing ' + f); process.exit(2); } fs.copyFileSync(f, snap); console.log(fs.readFileSync(f, 'utf8'));"
+      ],
+      "timeoutSec": 30
+    },
+    {
+      "id": "fix",
+      "type": "agent",
+      "model": "opus",
+      "effort": "medium",
+      "promptFile": "fix.md",
+      "timeoutSec": 1800
+    },
+    {
+      "id": "tests",
+      "type": "check",
+      "command": "npm test",
+      "timeoutSec": 600,
+      "protect": [
+        "package.json"
+      ],
+      "onFail": {
+        "retry": "fix",
+        "max": 2
+      }
+    },
+    {
+      "id": "clear-review",
+      "type": "check",
+      "argv": [
+        "node",
+        "-e",
+        "const fs = require('fs'), path = require('path'), cp = require('child_process'); const tree = () => { const env = { ...process.env, GIT_INDEX_FILE: path.resolve('.conduct/snapshot.index') }; fs.rmSync(env.GIT_INDEX_FILE, { force: true }); cp.execFileSync('git', ['add', '-A'], { env }); cp.execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.conduct'], { env }); return cp.execFileSync('git', ['write-tree'], { env, encoding: 'utf8' }).trim(); }; const f = '.conduct/review.md', prev = '.conduct/review-prev.md'; const snap = cp.execFileSync('git', ['rev-parse', '--git-path', 'conduct-review.md'], { encoding: 'utf8' }).trim(); fs.rmSync(prev, { force: true }); fs.rmSync(f, { force: true }); if (fs.existsSync(snap)) fs.copyFileSync(snap, prev); const base = fs.readFileSync('.conduct/base', 'utf8').trim(); fs.writeFileSync('.conduct/fix.diff', cp.execFileSync('git', ['diff', base, tree()], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));"
+      ],
+      "timeoutSec": 30
+    },
+    {
+      "id": "rereview",
+      "type": "agent",
+      "model": "luna",
+      "effort": "high",
+      "promptFile": "rereview.md",
+      "timeoutSec": 1800
+    },
+    {
+      "id": "clean",
+      "type": "check",
+      "argv": [
+        "node",
+        "-e",
+        "const fs = require('fs'), cp = require('child_process'), f = '.conduct/review.md'; const snap = cp.execFileSync('git', ['rev-parse', '--git-path', 'conduct-review.md'], { encoding: 'utf8' }).trim(); if (!fs.existsSync(f)) { console.log('missing ' + f); process.exit(2); } fs.copyFileSync(f, snap); const t = fs.readFileSync(f, 'utf8'); if (t.trim() === 'NO FINDINGS') process.exit(0); console.log(t); process.exit(1);"
+      ],
+      "timeoutSec": 30,
+      "onFail": {
+        "retry": "fix",
+        "max": 2,
+        "retryOn": [
+          1
+        ]
+      }
+    },
+    {
+      "id": "approve",
+      "type": "gate",
+      "prompt": "Read the diff and the fix log, then approve before committing."
+    }
+  ],
+  "swapOrder": [
+    "luna",
+    "opus"
+  ]
+}

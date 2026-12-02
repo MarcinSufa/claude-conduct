@@ -268,6 +268,7 @@ export async function runWorkflow(wf, options = {}) {
   const runDir = path.join(homeRoot(), "runs", runId);
   const logFile = options.log ?? path.join(runDir, "run.ndjson");
   let prior = [], state;
+  if (!options.from && existsSync(logFile) && statSync(logFile).size > 0) issue(`run ${runId} already has a run log; resume it with --from or start with a new --run-id`);
   if (options.from) {
     try { prior = readFileSync(logFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)); }
     catch { issue(`--from run ${runId} has no valid run log`); }
@@ -335,7 +336,7 @@ export async function runWorkflow(wf, options = {}) {
       const promptFile = path.join(runDir, `${step.id}-${n}.prompt.md`);
       writeFileSync(promptFile, input);
       argv = model.argv.map((a) => a.replaceAll("{cwd}", cwd).replaceAll("{effort}", effort).replaceAll("{promptFile}", promptFile));
-      if (process.platform === "win32" && modelName === "grok") {
+      if (process.platform === "win32" && model === BUILT_INS.grok) {
         const grokExe = path.join(os.homedir(), ".grok", "bin", "grok.exe");
         if (existsSync(grokExe)) argv[0] = grokExe;
       }

@@ -12,8 +12,9 @@ behind these rules: references/token-hygiene.md).
    the review pack and the reviewer sees nothing else:
    `node scripts/review-pack.mjs build <worktree> --slice <s> [--kind full|delta|final] --brief <f>... --gate <log> --summary <f> --ask <f>`
    writes `.conduct/<slice>-review/` with the patch (`git diff -U30` against the merge-base, or
-   `--delta-from <ref>` for a re-review after a fix), each changed file whole when under 300 lines,
-   else its changed functions (`git diff -W`), the brief or spec, the last 60 lines of gate and test
+   `--delta-from <ref>` for a re-review after a fix), each modified file whole when it has at most
+   300 lines and 32 KiB, else its changed functions (`git diff -W`), each untracked file whole under
+   the same caps, else its first 300 lines cut at 32 KiB (binary or non-UTF-8 files are only named), the brief or spec, the last 60 lines of gate and test
    output, the first 40 lines of the worker summary, and the `diff-sha256` stamp. Every pack also carries a fixed
    `## Review method` section after the ask (brief bounds vs code operators, boundaries, error paths,
    `need:` for code outside the pack), so a custom `--ask` cannot drop it. A `final` pack is the

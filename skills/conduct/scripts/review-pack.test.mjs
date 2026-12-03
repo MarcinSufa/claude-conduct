@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPack, addNeeds, parseNeeds, reviewerArgs, usageRow, runReview } from "./review-pack.mjs";
+import { FULL_FILE_MAX_BYTES, buildPack, addNeeds, parseNeeds, reviewerArgs, usageRow, runReview } from "./review-pack.mjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
 
@@ -184,4 +184,31 @@ test("untracked binary files are named, not inlined, and long untracked files ar
   assert.match(prompt, /## File src\/long\.ts \(first 300 of 1000 lines\)/);
   assert.match(prompt, /export const v299 = 299;/);
   assert.doesNotMatch(prompt, /export const v300 = 300;/);
+});
+
+test("untracked files without NUL bytes that are not UTF-8 are named, not inlined", () => {
+  const { repo, base } = fixtureRepo();
+  writeFileSync(join(repo, "src/img.dat"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x41]));
+  const prompt = readFileSync(join(build(repo, base).dir, "prompt.md"), "utf8");
+  assert.match(prompt, /## File src\/img\.dat \(binary, 7 bytes, not shown\)/);
+});
+
+test("a long single-line untracked file is cut by bytes", () => {
+  const { repo, base } = fixtureRepo();
+  writeFileSync(join(repo, "src/min.js"), "x".repeat(FULL_FILE_MAX_BYTES * 3));
+  const prompt = readFileSync(join(build(repo, base).dir, "prompt.md"), "utf8");
+  assert.match(prompt, new RegExp(`## File src/min\\.js \\(first ${FULL_FILE_MAX_BYTES} of ${FULL_FILE_MAX_BYTES * 3} bytes\\)`));
+  assert.ok(!prompt.includes("x".repeat(FULL_FILE_MAX_BYTES + 1)));
+});
+
+test("a tracked file over the byte cap is shown as changed functions, not whole", () => {
+  const { repo, base } = fixtureRepo();
+  writeFileSync(join(repo, "src/wide.ts"), `export const w = "${"y".repeat(FULL_FILE_MAX_BYTES)}";\nexport const z = 1;\n`);
+  git(repo, "add", "src/wide.ts");
+  git(repo, "commit", "-qm", "wide");
+  const from = git(repo, "rev-parse", "HEAD").trim();
+  writeFileSync(join(repo, "src/wide.ts"), `export const w = "${"y".repeat(FULL_FILE_MAX_BYTES)}";\nexport const z = 2;\n`);
+  const prompt = readFileSync(join(build(repo, from).dir, "prompt.md"), "utf8");
+  assert.doesNotMatch(prompt, /## File src\/wide\.ts \(full\)/);
+  assert.match(prompt, /## Changed functions src\/wide\.ts/);
 });

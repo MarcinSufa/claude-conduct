@@ -115,7 +115,7 @@ This is the single home for the rule; other sections point back here instead of 
 
 ## Token hygiene
 
-1. **Patch, not repo.** Every review leg sees only the review pack `.conduct/<slice>-review/` built by `scripts/review-pack.mjs build` (patch -U30, changed files under 300 lines or changed functions, brief, gate tail, worker summary): no worktree path, no shell. Claude review legs run through `review-pack.mjs run` (headless, no tools, no settings, cwd outside the repo); a missing fragment comes back as `need: <path>:<symbol>` and is added once.
+1. **Patch, not repo.** Every review leg sees only the review pack `.conduct/<slice>-review/` built by `scripts/review-pack.mjs build` (patch -U30, modified files up to 300 lines and 32 KiB whole, else changed functions, untracked files cut at those caps, binaries named only, brief, gate tail, worker summary): no worktree path, no shell. Claude review legs run through `review-pack.mjs run` (headless, no tools, no settings, cwd outside the repo); a missing fragment comes back as `need: <path>:<symbol>` and is added once.
 2. **Effort is a tier, not a default.** `high`/`xhigh` only for legs that DECIDE; a bounded read against a written spec runs at `medium`.
 3. **Prefer the free cross-vendor reviewer.** A Claude reviewer of a non-Anthropic implementation satisfies independence at zero marginal cost; reserve per-token Luna for Claude implementations.
 4. **Strip the per-request context tax on EVERY worker leg, not just cheap ones**: skills catalog, injected CLAUDE.md and harness prompt; Grok-harness legs use the token diet (references/grok.md).

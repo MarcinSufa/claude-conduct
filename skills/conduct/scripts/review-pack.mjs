@@ -12,6 +12,7 @@
  *
  * Exit codes: 0 ok, 2 usage, 3 git or reviewer failure.
  */
+import { isUtf8 } from "node:buffer";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +21,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const FULL_FILE_MAX_LINES = 300;
+export const FULL_FILE_MAX_BYTES = 32 * 1024;
 export const SUMMARY_MAX_LINES = 40;
 export const GATE_MAX_LINES = 60;
 export const NEED_MAX = 5;
@@ -93,12 +95,16 @@ export function buildPack({ worktree, slice, kind = "full", base, deltaFrom, bri
   for (const file of [...tracked.filter((f) => !added.has(f)), ...untracked]) {
     const bytes = readFileSync(join(root, file));
     const lines = bytes.toString("utf8").split("\n");
-    if (bytes.includes(0)) {
+    if (bytes.includes(0) || !isUtf8(bytes)) {
       parts.push(`## File ${file} (binary, ${bytes.length} bytes, not shown)\n`);
-    } else if (lines.length <= FULL_FILE_MAX_LINES) {
+    } else if (lines.length <= FULL_FILE_MAX_LINES && bytes.length <= FULL_FILE_MAX_BYTES) {
       parts.push(`## File ${file} (full)\n\n${fence(lines.join("\n"))}`);
     } else if (untracked.includes(file)) {
-      parts.push(`## File ${file} (first ${FULL_FILE_MAX_LINES} of ${lines.length} lines)\n\n${fence(lines.slice(0, FULL_FILE_MAX_LINES).join("\n"))}`);
+      const shown = Buffer.from(lines.slice(0, FULL_FILE_MAX_LINES).join("\n"));
+      const cut = shown.length > FULL_FILE_MAX_BYTES
+        ? { body: shown.subarray(0, FULL_FILE_MAX_BYTES).toString("utf8"), label: `first ${FULL_FILE_MAX_BYTES} of ${bytes.length} bytes` }
+        : { body: shown.toString("utf8"), label: `first ${FULL_FILE_MAX_LINES} of ${lines.length} lines` };
+      parts.push(`## File ${file} (${cut.label})\n\n${fence(cut.body)}`);
     } else {
       // ponytail: git's funcname regex finds function bounds for C-like code only; a language it
       // misreads widens the hunk to the enclosing top-level block. Upgrade: a .gitattributes diff driver per repo.

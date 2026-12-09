@@ -19,7 +19,7 @@ Conduct keeps planning, implementation, acceptance checks, and review independen
 
 | Conductor | Gate | Worker |
 | --- | --- | --- |
-| Never implements | Written by a vendor other than the implementer | Builds in an isolated worktree |
+| Never implements (except a small fix, reviewed by another vendor) | Written by a vendor other than the implementer | Builds in an isolated worktree |
 
 The optional progress watchdog defaults to a `0.5` USD daily budget, configurable with `CONDUCT_WATCHDOG_DAILY_USD`.
 

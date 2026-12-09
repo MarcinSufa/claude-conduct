@@ -78,7 +78,7 @@ worker as usual.
 | "Parallel agents in one tree cross-contaminate commits." | True - so coupled work goes to one sequential worker, and genuinely parallel work gets one worktree per worker (see Claude workers). Neither is a reason to do it yourself. |
 | "I already hold the context; a subagent would just re-derive it." | Then put that context in the task brief. Briefing IS the conductor's job - it's not overhead, it's the work. |
 | "I'll do steps 0-4 myself and delegate only the review." | Doing 0-4 is implementing. The review-only split is the signature failure. |
-| "Recon/grep isn't implementation." | Read-only recon to write a brief is allowed. The instant you Edit/Write code or tests, you've broken role. |
+| "Recon/grep isn't implementation." | Read-only recon to write a brief is allowed. The instant you Edit/Write code or tests beyond the small-fix exception, you've broken role. |
 
 **Red flags - STOP, you're about to break role:**
 - Reaching for `Edit`/`Write` on a source/test file (`.ts`, `.tsx`, `.js`, spec files…).
@@ -94,8 +94,8 @@ worker as usual.
 
 **Allowed for the conductor:** read-only recon (Grep/Read/Glob) to write briefs; running the gate to
 read failures; writing task briefs, specs, plans; adjudicating reviews; git orchestration (worktrees,
-operator-authorized merges); synthesis and handoff. Everything that touches code content is a worker.
-Sessions started through the repo's `scripts/conductor.sh` enforce this with a PreToolUse hook
+operator-authorized merges); synthesis and handoff. Everything else that touches code content, beyond the small-fix exception, is a worker.
+Sessions started through the repo's `scripts/conductor.sh` with `CONDUCT_GUARD=enforce` enforce this with a PreToolUse hook
 (`${CLAUDE_SKILL_DIR}/scripts/conductor-guard.mjs`): a blocked write means brief it and dispatch a worker, not retry it another way.
 
 **Flat dispatch.** The driving session dispatches every leg itself; a worker never dispatches legs of

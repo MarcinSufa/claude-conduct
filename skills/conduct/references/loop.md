@@ -41,7 +41,8 @@ where `taskId` matches the step name in the list below.
    close; pick effort and vendor per Token hygiene, above.
    Token hygiene rules: references/token-hygiene.md.
    Fusion details: references/opinion-fusion.md.
-8. **Adjudicate** into the fusion doc + route fixes: never fix yourself. Emit `--type review.verdict`
+8. **Adjudicate** into the fusion doc + route fixes: never fix yourself beyond the
+   small-fix exception in SKILL.md's Iron Rule. Emit `--type review.verdict`
    per adjudicated leg.
 9. **Opus whole-branch review** on a `review-pack.mjs build --kind final --base origin/main` pack (branch patch plus one `--summary` per slice, no repo), then hand the PR to the operator to merge (they hold authority), with the slice's `<rule> -> <choice>` lines (SKILL.md, Rule index).
 10. **Close**: append the slice's ledger row (spec: references/ledger.md), run `preflight-close.mjs`

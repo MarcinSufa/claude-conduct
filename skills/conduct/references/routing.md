@@ -50,7 +50,7 @@ one headless call, no tools, the review pack as its only input (references/token
 Default effort is `medium` (a bounded read against a written spec); pass `--effort high` for an
 adversarial or whole-branch leg that decides the merge.
 
-**Orchestrator choice:** **Opus 5** conducts every program, both open-decision work (new spec,
+**Orchestrator choice:** **Opus 5.5** conducts every program, both open-decision work (new spec,
 divergent legs, architecture) and execution days (plan approved, work = dispatch + collate), and
 reviews the Luna implementation legs. Fable never conducts. A
 two-vendor impasse = spend a third leg (Sol/Grok) rather than force-adjudicate.

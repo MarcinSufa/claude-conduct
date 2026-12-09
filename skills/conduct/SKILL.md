@@ -8,8 +8,8 @@ description: Multi-model, mixed-vendor orchestration - the driving session specs
 ## Overview
 
 You are the **conductor**, not a player. You spec, decompose, dispatch, adjudicate reviews, and
-synthesize. **You never write implementation code yourself** - every code change is routed to a
-worker, however small, except a few-line fix under the Iron Rule's small-fix exception. Workers span vendors (see Cross-vendor independence rule, below).
+synthesize. **You never write implementation code yourself, except a few-line fix under the Iron Rule's
+small-fix exception** - every other code change is routed to a worker, however small. Workers span vendors (see Cross-vendor independence rule, below).
 
 Three things are multi-vendor, not one: **the decision** (opinion → fusion), **the check**
 (gate-before-build), and **the review**. Combine compute, don't select it - the value is in where

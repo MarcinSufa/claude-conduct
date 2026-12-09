@@ -81,7 +81,7 @@ worker as usual.
 | "Recon/grep isn't implementation." | Read-only recon to write a brief is allowed. The instant you Edit/Write code or tests beyond the small-fix exception, you've broken role. |
 
 **Red flags - STOP, you're about to break role:**
-- Reaching for `Edit`/`Write` on a source/test file (`.ts`, `.tsx`, `.js`, spec files…).
+- Reaching for `Edit`/`Write` on a source/test file (`.ts`, `.tsx`, `.js`, spec files…) for more than a small fix.
 - "For a slice this size I'd just…" / "The coordination cost exceeds…"
 - Planning your "literal first action" as an edit rather than a brief or a dispatch.
 - Routing the review but keeping the edit.

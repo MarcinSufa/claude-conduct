@@ -3,7 +3,8 @@
 These model-selection details supplement the routing table in SKILL.md.
 
 Before dispatching a Luna or Sol leg, read references/codex.md. Before a Grok or DeepSeek leg,
-read references/grok.md. Before a Composer 2.5 leg, read references/composer.md.
+read references/grok.md. Before a Composer 2.5 leg, read references/composer.md. Before a
+local Qwen leg (experimental, operator ask only), read references/local.md.
 
 **Model freshness (MANDATORY):** version numbers in this table are
 the tier map, not a pin. Before the FIRST dispatch to a vendor in a program, verify what that

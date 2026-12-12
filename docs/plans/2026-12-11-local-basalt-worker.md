@@ -37,7 +37,7 @@ planning and review. It becomes a default only if the A/B in task 6 shows it hol
    reviews, so cross-vendor independence holds.
 5. **Preflight and fallback.** Before dispatch: `GET /v1/models` answers and free RAM is above 2 GiB. Either
    fails = recast the leg to Luna and record the swap in the ledger `vendor swaps` column.
-6. **Data rule.** Local weights, so client repos (Sysdyne) are allowed (operator, 2026-12-11). A hosted
+6. **Data rule.** Local weights, so client repos are allowed (operator, 2026-12-11). A hosted
    Qwen/DeepSeek endpoint stays forbidden for client code.
 
 ## Tasks (test first in each)

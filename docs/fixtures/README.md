@@ -22,6 +22,7 @@ to exercise the same parsers.
 | `hook-subagentstop.json` | `SubagentStop` payload for the same subagent |
 | `subagent-transcript.jsonl` | the file at `agent_transcript_path` from `hook-subagentstop.json` (16 lines) |
 | `codex-exec.jsonl` | stdout of `codex exec -m gpt-5.6-luna --json --sandbox read-only` (5 lines) |
+| `pi-json.jsonl` | stdout of `pi -p --mode json -nc -ns -ne --no-mcp --no-session --model basalt/qwen4-code:high` (pi 1.8.0, 2026-12-12): read, edit and bash calls in a scratch repo (139 lines; paths are `<HOME>` and `<WORKDIR>`) |
 
 ## Findings from the hook capture
 

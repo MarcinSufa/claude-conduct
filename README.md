@@ -15,7 +15,7 @@
 
 Conduct keeps planning, implementation, acceptance checks, and review independent. A conductor turns a task into a brief and coordinates vendor tools. Workers make changes in worktrees; the operator decides what to merge.
 
-[What it is](#what-it-is) · [Install](#install) · [How it works](#how-it-works) · [The binding](#the-binding) · [Requirements](#requirements) · [Guard and watchdog](#conductor-guard-and-progress-watchdog) · [Security](#security) · [License](#license)
+[What it is](#what-it-is) · [Install](#install) · [Local worker](#local-worker-qwen4-on-basalt-experimental) · [How it works](#how-it-works) · [The binding](#the-binding) · [Requirements](#requirements) · [Guard and watchdog](#conductor-guard-and-progress-watchdog) · [Security](#security) · [License](#license)
 
 | Conductor | Gate | Worker |
 | --- | --- | --- |
@@ -31,7 +31,20 @@ The repo contains the portable `/conduct` skill, its helper scripts, test fixtur
 
 ## Install
 
-Clone this repository and enter its directory:
+### As a Claude Code plugin
+
+Two commands inside Claude Code, then restart it:
+
+```text
+/plugin marketplace add MarcinSufa/claude-conduct
+/plugin install conduct@claude-conduct
+```
+
+The skill then runs as `/conduct:conduct` and updates with `/plugin marketplace update claude-conduct`. The plugin installs only the skill: the optional binding below and the [conductor guard](docs/conductor-guard.md) still need the steps in their sections. The guard hook looks for the scripts in `~/.claude/skills/conduct` unless `CONDUCT_SKILL_DIR` points at the plugin's `skills/conduct` folder.
+
+### From a clone
+
+Use this for the plain `/conduct` name, a live link to a working copy, or Windows without the plugin system. Clone this repository and enter its directory:
 
 ```sh
 git clone https://github.com/MarcinSufa/claude-conduct
@@ -85,6 +98,20 @@ Exoloop is the separate multi-task runner backed by ExoVault; it is unchanged.
 Step-runner runs one task's step loop, such as a conduct slice or `@start` stage 3.
 Dispatch-guard keeps codex and grok dispatch inside a step-runner run.
 See the [step-runner guide](docs/step-runner.md) for workflows and setup.
+
+## Local worker: Qwen4 on Basalt (experimental)
+
+Status: **planned, partly built, not a default.** A local leg can be dispatched by hand today, following the interim contract; the automated wrapper and its guards are not written yet.
+
+The idea: send cheap execute legs (mechanical edits, test writing, doc syncs, small slices with a clear brief) to Qwen4-35B-A3B running locally on Basalt, an OpenAI-compatible server on the operator's machine, through the [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) coding agent. No per-call cost, and because the weights are local, client code may go to it. Qwen implements and an Anthropic model reviews, so the cross-vendor rule still holds.
+
+What exists in this repository:
+
+- [`skills/conduct/references/local.md`](skills/conduct/references/local.md): the interim worker contract (preflight on `/v1/models` and free RAM, the `pi -p --mode json` dispatch line, how to read the result, known failure modes). It is opt-in: the skill dispatches a local leg only when the operator asks.
+- [`docs/fixtures/pi-json.jsonl`](docs/fixtures/pi-json.jsonl): one recorded pi run against Basalt (read, edit and bash calls, 7 s wall time, n=1).
+- [The plan](docs/plans/2026-12-11-local-basalt-worker.md): task 1 (the fixture) is done; tasks 2 to 6 are open.
+
+Not built yet: the `progress-watchdog.mjs` parser for pi events (so a looping local worker is not caught automatically), `local-leg.mjs` with the diff guard that fails a leg whose worker claims a change the tree does not show and runs the gate itself, the routing-table row, a smoke run, and the A/B against GPT Luna on 10 past briefs that decides whether Qwen ever becomes the default execute leg.
 
 ## How it works
 

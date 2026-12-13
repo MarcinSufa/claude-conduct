@@ -1,0 +1,17 @@
+{
+  "name": "claude-conduct",
+  "owner": {
+    "name": "Marcin Sufa",
+    "url": "https://github.com/MarcinSufa"
+  },
+  "description": "Multi-model, mixed-vendor orchestration skill for Claude Code.",
+  "plugins": [
+    {
+      "name": "conduct",
+      "source": "./",
+      "description": "Conductor plans, workers from other vendors implement, cross-vendor review gates the result.",
+      "category": "engineering",
+      "homepage": "https://github.com/MarcinSufa/claude-conduct"
+    }
+  ]
+}

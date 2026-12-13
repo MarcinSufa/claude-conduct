@@ -13,6 +13,12 @@
 
 **A multi-vendor workflow for software changes, with a human in control.**
 
+<p align="center">
+  <img src="docs/assets/watchdog-demo.gif" width="760" alt="Terminal recording of the conduct progress watchdog on three recorded worker transcripts, no model call. A worker retrying the same failing fix gets the verdict looping, confidence 80, the same error 6 times. A worker polling CI in a loop gets stalled, confidence 80, the same command with the same output 7 times. A worker making steady progress gets unknown: the fast path finds no decisive signal.">
+  <br>
+  <sub>The <a href="docs/progress-watchdog.md">progress watchdog</a>'s fast path on the transcripts in <code>docs/fixtures/progress-watchdog/</code>: real output, paths shortened in the recording.</sub>
+</p>
+
 Conduct keeps planning, implementation, acceptance checks, and review independent. A conductor turns a task into a brief and coordinates vendor tools. Workers make changes in worktrees; the operator decides what to merge.
 
 [What it is](#what-it-is) · [Install](#install) · [Local worker](#local-worker-qwen4-on-basalt-experimental) · [How it works](#how-it-works) · [The binding](#the-binding) · [Requirements](#requirements) · [Guard and watchdog](#conductor-guard-and-progress-watchdog) · [Security](#security) · [License](#license)

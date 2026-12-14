@@ -10,7 +10,7 @@ behind these rules: references/token-hygiene.md).
 
 1. **Patch, not repo.** Same rule as Fusion's "hand review legs the real diff". The conductor builds
    the review pack and the reviewer sees nothing else:
-   `node scripts/review-pack.mjs build <worktree> --slice <s> [--kind full|delta|final] --brief <f>... --gate <log> --summary <f> --ask <f>`
+   `node "${CLAUDE_SKILL_DIR}/scripts/review-pack.mjs" build <worktree> --slice <s> [--kind full|delta|final] --brief <f>... --gate <log> --summary <f> --ask <f>`
    writes `.conduct/<slice>-review/` with the patch (`git diff -U30` against the merge-base, or
    `--delta-from <ref>` for a re-review after a fix), each modified file whole when it has at most
    300 lines and 32 KiB, else its changed functions (`git diff -W`), each untracked file whole under
@@ -19,7 +19,7 @@ behind these rules: references/token-hygiene.md).
    `## Review method` section after the ask (brief bounds vs code operators, boundaries, error paths,
    `need:` for code outside the pack), so a custom `--ask` cannot drop it. A `final` pack is the
    whole-branch patch plus one `--summary` per slice. Then
-   `node scripts/review-pack.mjs run <worktree> --slice <s> [--effort high]` runs a Claude reviewer as
+   `node "${CLAUDE_SKILL_DIR}/scripts/review-pack.mjs" run <worktree> --slice <s> [--effort high]` runs a Claude reviewer as
    one headless `claude -p` call with `--tools ""`, `--setting-sources ""`, `--strict-mcp-config`, a
    short system prompt and a temporary cwd outside the repo: the prompt carries no worktree path and
    the reviewer has no Read, Bash, Edit or Write. The Agent tool cannot narrow a subagent's tools per
